@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>የየካ ፅዳት Secure Attendance - Alelign</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        :root { 
+            --pink-main: #ff6b81; 
+            --pink-dark: #ff4757; 
+            --dark-bg: #1e1e1e; /* Deep Dark */
+            --dark-card: #2d2d2d; /* Slate Grey for Cards */
+            --text-light: #f1f2f6;
+            --text-grey: #a4b0be;
+        }
+        
+        body { 
+            font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; 
+            background-color: var(--dark-bg); 
+            margin: 0; padding: 0; 
+            color: var(--text-light);
+            overflow-x: hidden;
+        }
+
+        .main-wrapper { 
+            min-height: 100vh;
+            display: flex; flex-direction: column;
+            background-attachment: fixed;
+        }
+
+        .container { 
+            max-width: 480px; margin: auto; padding: 20px; width: 100%;
+            box-sizing: border-box; flex: 1;
+            display: flex; flex-direction: column; justify-content: center;
+        }
+
+        /* Login Card */
+        .card { 
+            background: var(--dark-card); 
+            border-radius: 25px; padding: 30px 20px; 
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); 
+            text-align: center; border: 1px solid #444;
+        }
+        .logo { width: 70px; margin-bottom: 15px; }
+        h1 { font-size: 20px; color: var(--pink-main); margin: 5px 0; }
+        p { color: var(--text-grey); font-size: 13px; margin-bottom: 25px; }
+
+        /* QR Scanner */
+        #reader { 
+            width: 100%; border-radius: 20px; 
+            border: 3px solid var(--pink-main); 
+            overflow: hidden; background: #000; 
+            box-sizing: border-box;
+        }
+        
+        /* Hide default buttons of library and style them */
+        #reader button { 
+            background-color: var(--pink-dark); color:white; border:none; 
+            padding:10px 20px; border-radius:30px; margin-top:10px; 
+            cursor:pointer; font-weight: bold; font-size: 12px;
+        }
+
+        .gallery-btn { 
+            display: block; margin-top: 20px; padding: 14px; 
+            background: rgba(255, 255, 255, 0.1); color: var(--text-light); 
+            border-radius: 30px; font-weight: bold; border: 1px solid #444;
+            cursor: pointer; font-size: 13px; transition: 0.3s;
+        }
+        .gallery-btn:hover { background: rgba(255, 255, 255, 0.2); }
+
+        /* Attendance Screen */
+        #attendance-screen { display: none; width: 100%; }
+        .header-status { 
+            background: var(--dark-card); color: white; 
+            padding: 20px; border-radius: 20px; 
+            text-align: center; margin-bottom: 15px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            border: 1px solid #444;
+        }
+
+        .list-card { 
+            background: var(--dark-card); border-radius: 20px; 
+            padding: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); 
+            border: 1px solid #444;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 15px 10px; border-bottom: 1px solid #444; font-size: 13px; color: var(--text-light); }
+        .emp-name { font-weight: bold; text-align: left; color: var(--text-light); }
+
+        /* Buttons */
+        .btn-sign { 
+            background: linear-gradient(135deg, var(--pink-main), var(--pink-dark)); color: white; 
+            border: none; padding: 10px; border-radius: 8px; 
+            font-weight: bold; cursor: pointer; width: 100%; font-size: 12px;
+        }
+        .time-label { color: var(--pink-main); font-weight: bold; font-size: 14px; }
+
+        .btn-export { 
+            background: var(--pink-main); color: white; 
+            border: none; padding: 16px; width: 100%; 
+            border-radius: 12px; font-size: 16px; font-weight: bold; 
+            margin-top: 20px; cursor: pointer;
+            box-shadow: 0 4px 10px rgba(255, 107, 129, 0.3);
+        }
+        .btn-export:hover { background: var(--pink-dark); }
+
+        /* Footer */
+        footer { 
+            text-align: center; padding: 20px 15px; 
+            font-size: 11px; color: var(--text-grey); 
+            font-weight: bold; opacity: 0.8;
+            margin-top: auto;
+        }
+
+        /* GPS Error */
+        .overlay { 
+            position: fixed; top:0; left:0; width:100%; height:100%; 
+            background: rgba(0, 0, 0, 0.95); color: white; 
+            display:none; flex-direction:column; justify-content:center; 
+            align-items:center; z-index:9999; text-align:center; padding: 20px; 
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-wrapper">
+    <div class="container">
+        
+        <div id="login-screen" class="card">
+            <img src="https://cdn-icons-png.flaticon.com/512/2452/2452097.png" class="logo" alt="CleanLogo">
+            <h1>የየካ ፅዳት አስተዳደር</h1>
+            <p>ለመፈረም መጀመሪያ የቢሮውን QR Code በካሜራ ስካን ያድርጉ ወይም ከጋለሪ ያስገቡ።</p>
+            
+            <div id="reader"></div>
+            
+            <label class="gallery-btn" for="qr-input">📂 ከጋለሪ ፎቶ ይምረጡ</label>
+            <input type="file" id="qr-input" accept="image/*" style="display:none">
+        </div>
+
+        <div id="attendance-screen">
+            <div class="header-status">
+                <small style="color: var(--pink-main); font-weight: bold;">የየካ ፅዳት - ዕለታዊ ፊርማ</small>
+                <div id="liveClock" style="font-size: 32px; font-weight: bold; margin-top:8px;">00:00:00</div>
+            </div>
+
+            <div class="list-card">
+                <table id="empTable">
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+
+            <button class="btn-export" onclick="exportData()">📥 የዛሬውን ሪፖርት አውርድ (Excel)</button>
+            <button onclick="resetData()" style="background:none; border:none; color:var(--text-grey); cursor:pointer; font-size: 10px; margin-top:15px; width:100%">ዳታ አጽዳ</button>
+        </div>
+
+    </div>
+
+    <footer>
+        Developed by Alelign Getachew
+    </footer>
+</div>
+
+<div id="gps-error" class="overlay">
+    <div style="font-size: 60px; margin-bottom: 20px;">📍</div>
+    <h2 style="color: var(--pink-main); margin: 0;">ከቢሮ ውጭ ነዎት!</h2>
+    <p id="dist-info" style="color: var(--text-grey); margin-top: 10px;"></p>
+    <button onclick="location.reload()" style="margin-top:25px; padding:12px 30px; border:none; border-radius:30px; background:var(--pink-main); color:white; font-weight:bold; cursor:pointer;">እንደገና ሞክር</button>
+</div>
+
+<script>
+    // --- Configuration ---
+    // የቢሮዎን Latitude እና Longitude እዚህ ያስተካክሉ
+    const OFFICE_LAT = 9.0212; 
+    const OFFICE_LON = 38.8123;
+    const SECRET = "YEKA-CLEAN-2026";
+    const employees = ["አቶ ተስፋ ክንዴ", "አቶ አለልኝ ጌታቸው", "አቶ ስንታየሁ እንዳለ", "አቶ ምንተስኖት ታምሩ", "ወ/ሮ ወደርየለሽ ደጀኔ", "አቶ አበበ መላክ", "አቶ ፀዳል ያረጋል", "ወ/ሮ ፀሃይ ሽመልስ", "አቶ አኒፍ", "አቶ ሙሉነህ", "አቶ ደምሰው መውደድ", "አቶ መኳንንት አስማረ", "ወ/ሮ ሳባ ሉሌ", "ወ/ሮ አብርኸት ተክሉ", "አቶ አማረ አብጤ", "አቶ ናትናኤል ገረመው", "አቶ ባደታ ገብሬ", "አቶ ወንዶሰን ሃዋዝ", "ወ/ሮ አበባ ገ/ማርያም", "ወ/ሮ ጥሩወርቅ አባይ", "ወ/ሮ ጎጃም አለም", "አቶ አውግቸው ኪዳኔ", "አቶ መሳፍንት ዘውዴ", "አቶ ሽመልስ ከበደ", "ወ/ሮ ራሄል ቁ1", "ራሄል ቁ2", "ወ/ሮ ሰብለ ተሾመ", "ወ/ሮ ርብቃ ታደሰ", "አቶ አዳም መዝገቡ", "አቶ አዲስ ብርሃኑ", "አቶ እሸቱ", "አቶ ኃ/ማርያም ሙሴ", "አቶ ኤፍሬም መኮነን", "ወ/ሮ ሽዋዬ ጌትዬ", "ወ/ሪት ቃልኪዳን", "አቶ አበራ ሙላት", "ወ/ሮ ዮርዳኖስ"];
+
+    // Use versioned key to force refresh on code update
+    const STORAGE_KEY = 'yeka_dark_pink_v10';
+    let db = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    let html5QrCode = null;
+
+    // --- QR Scanner Functionality ---
+
+    // 1. Start Camera Scanner
+    function startCamera() {
+        html5QrCode = new Html5Qrcode("reader");
+        const qrCodeSuccessCallback = (decodedText, decodedResult) => {
+            handleScanSuccess(decodedText);
+        };
+        const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+        
+        html5QrCode.start({ facingMode: "environment" }, config, qrCodeSuccessCallback)
+            .catch(err => {
+                console.error("Camera Error:", err);
+                // If camera fails, update instructions
+                document.getElementById('reader').innerText = "❌ ካሜራውን መክፈት አልተቻለም። እባክዎ ከጋለሪ ያስገቡ።";
+                document.getElementById('reader').style.color = "var(--text-grey)";
+                document.getElementById('reader').style.padding = "30px";
+            });
+    }
+
+    // 2. Handle Gallery Upload
+    document.getElementById('qr-input').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        // If camera is running, stop it first
+        if(html5QrCode && html5QrCode.getState() === Html5QrcodeState.SCANNING) {
+            html5QrCode.stop().then(() => {
+                scanFile(file);
+            });
+        } else {
+            scanFile(file);
+        }
+    });
+
+    function scanFile(file) {
+        const fileScanner = new Html5Qrcode("reader");
+        fileScanner.scanFile(file, true)
+            .then(text => {
+                handleScanSuccess(text);
+                fileScanner.clear(); // clean up
+            })
+            .catch(err => {
+                console.error("File Scan Error:", err);
+                alert("❌ QR ኮዱን ማንበብ አልተቻለም። እባክዎ ጥራት ያለው ፎቶ ይጠቀሙ።");
+                location.reload(); // reload to restart camera
+            });
+    }
+
+    // 3. Process Valid Scans
+    function handleScanSuccess(text) {
+        if(text.trim() === SECRET) {
+            // Stop camera if running
+            if(html5QrCode && html5QrCode.getState() === Html5QrcodeState.SCANNING) {
+                html5QrCode.stop().then(() => verifyGPS());
+            } else {
+                verifyGPS();
+            }
+        } else {
+            alert("❌ የተሳሳተ QR Code!");
+            if(html5QrCode && html5QrCode.getState() !== Html5QrcodeState.SCANNING) {
+                location.reload(); // restart camera if gallery scan failed
+            }
+        }
+    }
+
+    // --- GPS & Core Logic ---
+    function verifyGPS() {
+        if (!navigator.geolocation) return alert("GPS አይደገፍም");
+        
+        // Show loading state
+        document.getElementById('login-screen').innerHTML = `
+            <div style="padding: 40px; color: var(--text-light);">
+                <div style="font-size: 30px; margin-bottom: 15px;">⏳</div>
+                ሎኬሽን በመፈተሽ ላይ... እባክዎ ይጠብቁ።
+            </div>`;
+
+        navigator.geolocation.getCurrentPosition(pos => {
+            const dist = calcDist(OFFICE_LAT, OFFICE_LON, pos.coords.latitude, pos.coords.longitude);
+            if (dist <= 0.1) { // 100 meters
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('attendance-screen').style.display = 'block';
+                showList();
+            } else {
+                document.getElementById('gps-error').style.display = 'flex';
+                document.getElementById('dist-info').innerText = `ርቀትዎ፡ ${(dist*1000).toFixed(0)} ሜትር ነው። ለመፈረም ቢሮ መግባት አለብዎት።`;
+            }
+        }, err => {
+            console.error("GPS Error:", err);
+            alert("❌ ሎኬሽን የማግኘት ፈቃድ አልተሰጠም! እባክዎ የጂፒኤስ ፈቃድ ይስጡ።");
+            location.reload();
+        }, {enableHighAccuracy: true, timeout: 10000});
+    }
+
+    function calcDist(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2-lat1) * Math.PI/180;
+        const dLon = (lon2-lon1) * Math.PI/180;
+        const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    function showList() {
+        const body = document.getElementById('tableBody');
+        body.innerHTML = "";
+        employees.forEach(name => {
+            if(!db[name]) db[name] = {t:["",""]};
+            body.innerHTML += `<tr>
+                <td class="emp-name">${name}</td>
+                <td>${db[name].t[0] ? `<span class="time-label">✅ ${db[name].t[0]}</span>` : `<button class="btn-sign" onclick="sign('${name}',0)">መግቢያ</button>`}</td>
+                <td>${db[name].t[1] ? `<span class="time-label">✅ ${db[name].t[1]}</span>` : `<button class="btn-sign" onclick="sign('${name}',1)">መውጫ</button>`}</td>
+            </tr>`;
+        });
+    }
+
+    function sign(name, slot) {
+        const n = new Date();
+        let h = n.getHours() >= 6 ? n.getHours()-6 : n.getHours()+18;
+        if(h > 12) h -= 12;
+        db[name].t[slot] = `${h}:${n.getMinutes().toString().padStart(2,'0')}`;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        showList();
+    }
+
+    function exportData() {
+        XLSX.writeFile(XLSX.utils.table_to_book(document.getElementById("empTable")), `የየካ_ሪፖርት.xlsx`);
+    }
+
+    function resetData() { 
+        if(confirm("እርግጠኛ ነህ? የዛሬው ሙሉ ዳታ ይጠፋል።")) { 
+            localStorage.removeItem(STORAGE_KEY); 
+            location.reload(); 
+        } 
+    }
+
+    setInterval(() => {
+        document.getElementById('liveClock').innerText = new Date().toLocaleTimeString('et-ET');
+    }, 1000);
+
+    // Start scanner on load
+    startCamera();
+</script>
+</body>
+</html>
